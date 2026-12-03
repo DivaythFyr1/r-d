@@ -31,6 +31,7 @@ func defaultJson() Json {
 	jsonTemplet.Urls = []any{""}
 	jsonTemplet.Options = map[string]string{
 		"Maximum Resolution (Height)": "",
+		optionParallel:                strconv.Itoa(defaultParallel),
 	}
 	return jsonTemplet
 }
@@ -57,6 +58,24 @@ func (self *Json) SaveJson(wd string, jsonFilename string, disableMutex bool) (e
 func (self *Json) isEmptyJson() bool {
 	return (len(self.Urls) < 1 || self.Urls[0] == "" || self.Header["Cookie"] == "" || self.Header["User-Agent"] == "")
 
+}
+
+const (
+	optionParallel  = "Parallel Segment Downloads"
+	defaultParallel = 4
+	maxParallel     = 16
+)
+
+// parse the number of segments downloaded at the same time, 1 downloads sequentially
+func (self Json) parseParallel() int {
+	i, err := strconv.Atoi(strings.TrimSpace(self.Options[optionParallel]))
+	if err != nil || i < 1 {
+		return defaultParallel
+	}
+	if i > maxParallel {
+		return maxParallel
+	}
+	return i
 }
 
 // parse maximum resolution from json to an integer

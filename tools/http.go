@@ -2,6 +2,7 @@ package tools
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,9 +21,14 @@ var sharedTransport = &http.Transport{
 	ForceAttemptHTTP2:     true,
 }
 
-// Returns the raw data from the URL
+// Returns the raw data from the URL, the request is interrupted when the program is aborted
 func Request(url string, timeout int, header map[string]string, body []byte, Type string) (data []byte, statusCode int, err error) {
-	req, err := http.NewRequest(Type, url, bytes.NewReader(body))
+	return RequestContext(abortCtx, url, timeout, header, body, Type)
+}
+
+// Same as Request, additionally the request is interrupted when ctx is cancelled
+func RequestContext(ctx context.Context, url string, timeout int, header map[string]string, body []byte, Type string) (data []byte, statusCode int, err error) {
+	req, err := http.NewRequestWithContext(ctx, Type, url, bytes.NewReader(body))
 	if err != nil {
 		err = fmt.Errorf("http.NewRequest: %w", err)
 		return

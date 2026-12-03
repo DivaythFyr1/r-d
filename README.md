@@ -40,3 +40,12 @@ example:
 }
 ```
 Where you specify the start, end and total length of the video
+
+### Parallel segment downloads
+`Options` in `config.json` accepts `"Parallel Segment Downloads"`, the number of video segments downloaded at the same time per video (default `4`, maximum `16`). Segments are always written to the file in order. Use `"1"` to download strictly one after the other.
+```JSON
+"options": {
+	"Maximum Resolution (Height)": "",
+	"Parallel Segment Downloads": "4"
+}
+```

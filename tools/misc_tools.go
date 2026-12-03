@@ -7,8 +7,6 @@ import (
 	"strings"
 )
 
-var Abort bool
-
 // Parses executatables arguments to prevent runtime errors
 func Argparser(n int) string {
 	if len(os.Args) > n {

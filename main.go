@@ -41,7 +41,8 @@ func init() {
 		inter := make(chan os.Signal, 1)
 		signal.Notify(inter, os.Interrupt, syscall.SIGTERM)
 		<-inter
-		tools.Abort = true
+		tools.TriggerAbort()
+		fmt.Fprintln(os.Stderr, "\nAborting, press Ctrl+C again to force quit")
 		force := make(chan os.Signal, 1)
 		signal.Notify(force, os.Interrupt, syscall.SIGTERM)
 		<-force

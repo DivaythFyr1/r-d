@@ -14,6 +14,7 @@ type Config struct {
 	Json_ref     Json
 	Videos       VideoSlice
 	maxRes       int
+	Workers      int // segments downloaded at the same time per video
 	ErrCh        chan error
 	MsgCh        chan string
 }
@@ -76,6 +77,7 @@ func New(workingDir string, jsonFilename string) (conf Config, err error) {
 	conf.Json_ref = jsonConfig
 	conf.Wd = workingDir
 	conf.maxRes = jsonConfig.parseMaxRes()
+	conf.Workers = jsonConfig.parseParallel()
 	conf.ErrCh = make(chan error)
 	conf.MsgCh = make(chan string)
 	for _, urlObject := range jsonConfig.Urls {
