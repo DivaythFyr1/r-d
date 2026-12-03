@@ -60,7 +60,10 @@ func SearchString(str string, start string, end string) (string, error) {
 		return "", fmt.Errorf("search term longer than the given string")
 	}
 	index1 := strings.Index(str, start)
-	index2 := strings.Index(str[index1+len(start):], end)
+	index2 := -1
+	if index1 != -1 {
+		index2 = strings.Index(str[index1+len(start):], end)
+	}
 	if index1 == -1 || index2 == -1 {
 		return "", fmt.Errorf("could not find {%v} and/or {%v} in {%v}", start, end, ANSIColor(str, 2))
 	}
@@ -111,6 +114,10 @@ func PercentPrase(times []any) [2]float32 {
 			secs[i] += w * cons
 			cons *= 60
 		}
+	}
+	if secs[2] <= 0 {
+		fmt.Fprintf(os.Stderr, "total length must be greater than zero: %v\n", times)
+		return [2]float32{0, 100}
 	}
 	start = float32(secs[0]) / float32(secs[2]) * 100
 	end = float32(secs[1]) / float32(secs[2]) * 100

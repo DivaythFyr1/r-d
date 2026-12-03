@@ -32,7 +32,7 @@ func New(playlistsRaw, prefix string) (p playlists, err error) {
 	resolutions := btree.NewG(6, kv.less)
 	regexResolutionMutex.Lock()
 	if regexResolution == nil {
-		regexResolution = regexp.MustCompile(`RESOLUTION=\d+x(\d+).+\n(.+)`)
+		regexResolution = regexp.MustCompile(`RESOLUTION=\d+x(\d+)[^\r\n]*\r?\n(\S+)`)
 	}
 	regexResolutionMutex.Unlock()
 	matches := regexResolution.FindAllStringSubmatch(playlistsRaw, -1)

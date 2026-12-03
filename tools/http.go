@@ -1,36 +1,49 @@
 package tools
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 )
 
+// sharedTransport is reused by every request so TCP/TLS connections are
+// kept alive instead of being re-established for each segment.
+var sharedTransport = &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	MaxIdleConns:          32,
+	MaxIdleConnsPerHost:   8,
+	IdleConnTimeout:       90 * time.Second,
+	TLSHandshakeTimeout:   10 * time.Second,
+	ExpectContinueTimeout: time.Second,
+	ForceAttemptHTTP2:     true,
+}
+
 // Returns the raw data from the URL
 func Request(url string, timeout int, header map[string]string, body []byte, Type string) (data []byte, statusCode int, err error) {
-	req, err := http.NewRequest(Type, url, strings.NewReader(string(body)))
+	req, err := http.NewRequest(Type, url, bytes.NewReader(body))
 	if err != nil {
-		err = fmt.Errorf("http.NewRequest:%v", err)
+		err = fmt.Errorf("http.NewRequest: %w", err)
 		return
 	}
 	for key, value := range header {
 		req.Header.Set(key, value)
 	}
 	client := &http.Client{
-		Timeout: time.Duration(timeout) * time.Second,
+		Transport: sharedTransport,
+		Timeout:   time.Duration(timeout) * time.Second,
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		err = fmt.Errorf("client.Do:%v", err)
+		err = fmt.Errorf("client.Do: %w", err)
 		return
 	}
 	statusCode = resp.StatusCode
 	defer resp.Body.Close()
 	data, err = io.ReadAll(resp.Body)
 	if err != nil {
-		err = fmt.Errorf("io.ReadAll:%v", err)
+		err = fmt.Errorf("io.ReadAll: %w", err)
 	}
 	return
 }
@@ -53,7 +66,7 @@ outerLoop:
 			err = fmt.Errorf("%s, status code: %d", ANSIColor(ShortenString(string(data), 100), 2), statusCode)
 			retryState <- err
 		}
-		
+
 		if retry_count > retry {
 			return
 		}

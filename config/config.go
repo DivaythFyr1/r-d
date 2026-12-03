@@ -35,7 +35,7 @@ func GetVideo(video *state.Video, conf *state.Config) {
 		conf.MsgCh <- fmt.Sprintf("\nCompleted: %v:%v\n", video.Playlist.Filename, video.Url)
 	} else {
 		time.Sleep(time.Second)
-		conf.ErrCh <- fmt.Errorf("\n%v",err)
+		conf.ErrCh <- fmt.Errorf("\n%v", err)
 		conf.ErrCh <- fmt.Errorf("Download Failed at line: %v", video.Offset)
 		video.State.Fail = true
 	}

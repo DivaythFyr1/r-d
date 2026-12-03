@@ -3,6 +3,7 @@ package recu
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"recurbate/config/state"
 	"recurbate/tools"
 	"recurbate/tools/avgBuffer"
@@ -28,9 +29,12 @@ func Mux(video *state.Video, conf *state.Config) (err error) {
 	if video.Section[1] > 100 {
 		video.Section[1] = 100
 	}
+	tsPath := func(name string) string {
+		return filepath.Join(conf.Wd, name+".ts")
+	}
 	// checks if continuation of previous run
 	if video.ImportedOffset {
-		file, err = os.OpenFile(conf.Wd+"/"+video.Playlist.Filename+".ts", os.O_APPEND|os.O_WRONLY, 0666)
+		file, err = os.OpenFile(tsPath(video.Playlist.Filename), os.O_APPEND|os.O_WRONLY, 0666)
 		if err != nil {
 			conf.ErrCh <- fmt.Errorf("original file not found, creating new one: %v", err)
 		}
@@ -38,18 +42,11 @@ func Mux(video *state.Video, conf *state.Config) (err error) {
 	// creates file
 	if file == nil {
 		// checks for filename collisions
-		_, err = os.Stat(conf.Wd + video.Playlist.Filename + ".ts")
-		if err == nil {
-			for i := 1; i > 0; i++ {
-				new := fmt.Sprintf("%s(%d)", video.Playlist.Filename, i)
-				_, err := os.Stat(conf.Wd + new + ".ts")
-				if err != nil {
-					video.Playlist.Filename = new
-					break
-				}
-			}
-		}
-		file, err = os.OpenFile(conf.Wd+"/"+video.Playlist.Filename+".ts", os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0666)
+		video.Playlist.Filename = uniqueFilename(video.Playlist.Filename, func(name string) bool {
+			_, err := os.Stat(tsPath(name))
+			return err == nil
+		})
+		file, err = os.OpenFile(tsPath(video.Playlist.Filename), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0666)
 		if err != nil {
 			return fmt.Errorf("can not create file: %v", err)
 		}
@@ -70,7 +67,7 @@ func Mux(video *state.Video, conf *state.Config) (err error) {
 		startTime := time.Now()
 		err := muxDownloadLoop(&data, tsLink, video.Header, 10, 5, conf.ErrCh)
 		if err != nil {
-			return fmt.Errorf("error: %v\nFailed at %.2f%%", tools.ANSIColor(err, 2), float32(i)/float32(video.Playlist.Len())*100)
+			return fmt.Errorf("error: %v\nFailed at %.2f%%", tools.ANSIColor(err, 2), float32(video.Offset)/float32(video.Playlist.Len())*100)
 		}
 		endDur := float32(time.Since(startTime).Minutes())
 		_, err = file.Write(data)
@@ -95,17 +92,55 @@ func Mux(video *state.Video, conf *state.Config) (err error) {
 	return nil
 }
 
+// returns name if no file with that name exists, otherwise the first free "name(n)"
+func uniqueFilename(name string, exists func(string) bool) string {
+	if !exists(name) {
+		return name
+	}
+	for i := 1; ; i++ {
+		candidate := fmt.Sprintf("%s(%d)", name, i)
+		if !exists(candidate) {
+			return candidate
+		}
+	}
+}
+
+const (
+	// how many consecutive 429 responses are tolerated for one segment
+	maxRateLimitRetries = 30
+	maxRateLimitSleep   = 5 * time.Second
+)
+
+// sleep durations, variables so tests can shorten them
+var (
+	rateLimitSleep = 100 * time.Millisecond
+	retrySleep     = time.Second
+)
+
 // download retry loop for Mux()
 func muxDownloadLoop(data *[]byte, url string, header map[string]string, timeout, maxRetry int, errCh chan error) (err error) {
 	retry := 0
+	rateLimited := 0
 	for {
+		if tools.Abort {
+			return fmt.Errorf("aborting")
+		}
 		var status int
 		*data, status, err = tools.Request(url, timeout, header, nil, "GET")
 		if err == nil && status == 200 {
 			break
 		}
-		if status == 429 {
-			time.Sleep(100 * time.Millisecond)
+		if err == nil && status == 429 {
+			rateLimited++
+			if rateLimited > maxRateLimitRetries {
+				return fmt.Errorf("rate limited (status code 429) %d times in a row", rateLimited)
+			}
+			// linear backoff, capped
+			sleep := time.Duration(rateLimited) * rateLimitSleep
+			if sleep > maxRateLimitSleep {
+				sleep = maxRateLimitSleep
+			}
+			time.Sleep(sleep)
 			continue
 		}
 		if status == 410 {
@@ -122,7 +157,7 @@ func muxDownloadLoop(data *[]byte, url string, header map[string]string, timeout
 			return
 		}
 		errCh <- fmt.Errorf("\nError: %v, Retrying...", tools.ShortenString(err, 40))
-		time.Sleep(time.Second)
+		time.Sleep(retrySleep)
 	}
 	return
 }

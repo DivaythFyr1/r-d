@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"recurbate/tools"
 	"strconv"
 	"strings"
@@ -38,19 +39,17 @@ func defaultJson() Json {
 func (self *Json) SaveJson(wd string, jsonFilename string, disableMutex bool) (err error) {
 	if !disableMutex {
 		JsonMutex.Lock()
+		defer JsonMutex.Unlock()
 	}
 	var jsonData []byte
 	jsonData, err = json.MarshalIndent(self, "", "\t")
 	if err != nil {
-		return fmt.Errorf("error: Parsing Json%v", err)
+		return fmt.Errorf("error: Parsing Json: %w", err)
 	}
-	err = os.WriteFile(wd+"/"+jsonFilename, jsonData, 0666)
+	err = os.WriteFile(filepath.Join(wd, jsonFilename), jsonData, 0666)
 	if err != nil {
-		err = fmt.Errorf("error: Saving Json:%v", err)
+		err = fmt.Errorf("error: Saving Json: %w", err)
 		return
-	}
-	if !disableMutex {
-		JsonMutex.Unlock()
 	}
 	return
 }
