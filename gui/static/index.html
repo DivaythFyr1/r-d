@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="recu-token" content="{{TOKEN}}">
+<title>Recu Downloader</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">⬇</span>
+    <h1>Recu</h1>
+  </div>
+  <div class="stats" id="stats" aria-live="polite"></div>
+  <div class="controls">
+    <div class="stepper" title="Wie viele Videos gleichzeitig heruntergeladen werden. Wirkt sofort.">
+      <span class="stepper-label">Videos parallel</span>
+      <button type="button" class="step" data-field="parallelVideos" data-delta="-1" aria-label="Weniger Videos parallel">−</button>
+      <output id="parallelVideos">2</output>
+      <button type="button" class="step" data-field="parallelVideos" data-delta="1" aria-label="Mehr Videos parallel">+</button>
+    </div>
+    <div class="stepper" title="Wie viele Teile eines Videos gleichzeitig geladen werden. Gilt für Videos, die danach starten.">
+      <span class="stepper-label">Segmente pro Video</span>
+      <button type="button" class="step" data-field="parallelSegments" data-delta="-1" aria-label="Weniger Segmente">−</button>
+      <output id="parallelSegments">4</output>
+      <button type="button" class="step" data-field="parallelSegments" data-delta="1" aria-label="Mehr Segmente">+</button>
+    </div>
+    <button type="button" id="startAll" class="btn primary">Alle starten</button>
+    <button type="button" id="stopAll" class="btn">Alle stoppen</button>
+    <button type="button" id="openSettings" class="btn" aria-haspopup="dialog">Einstellungen</button>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden>
+  Cookie und User-Agent fehlen noch. Ohne sie lädt recu.me nichts aus.
+  <button type="button" class="link" id="bannerSettings">Einstellungen öffnen</button>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<main class="layout">
+  <aside class="panel side">
+    <section>
+      <h2>Links hinzufügen</h2>
+      <label for="links" class="sr">Video-Links</label>
+      <textarea id="links" rows="7" placeholder="Ein Link pro Zeile, z. B.&#10;https://recu.me/…/video/123456/play" spellcheck="false"></textarea>
+      <label class="check"><input type="checkbox" id="startNow"> Sofort starten</label>
+      <button type="button" id="addLinks" class="btn primary wide">Zur Liste hinzufügen</button>
+    </section>
+    <section>
+      <h2>Profilseite einlesen</h2>
+      <p class="hint">Liest alle Video-Links einer Profilseite und fügt sie hinzu.</p>
+      <label for="pageUrl" class="sr">Profilseite</label>
+      <input type="url" id="pageUrl" placeholder="https://recu.me/name" spellcheck="false">
+      <button type="button" id="collect" class="btn wide">Links sammeln</button>
+    </section>
+    <p id="sideMsg" class="msg" role="status"></p>
+  </aside>
+
+  <section class="panel queue">
+    <div class="queue-head">
+      <h2>Downloads <span id="count" class="muted"></span></h2>
+      <button type="button" id="clearDone" class="btn small">Fertige entfernen</button>
+    </div>
+    <div id="list" class="list"></div>
+    <div id="empty" class="empty">Noch keine Links. Füge links Video-Links ein oder lies eine Profilseite ein, dann startest du sie einzeln oder alle auf einmal.</div>
+  </section>
+</main>
+
+<section class="panel logpanel">
+  <details id="logDetails">
+    <summary>Protokoll</summary>
+    <pre id="log" tabindex="0"></pre>
+  </details>
+</section>
+
+<dialog id="settings">
+  <form method="dialog" id="settingsForm">
+    <h2>Einstellungen</h2>
+    <p class="hint">Cookie und User-Agent stehen in den Entwicklertools deines Browsers (Netzwerk) bei einer Anfrage an recu.me.</p>
+    <label for="sCookie">Cookie</label>
+    <div class="row">
+      <input type="password" id="sCookie" autocomplete="off" spellcheck="false">
+      <button type="button" class="btn small" id="showCookie">Anzeigen</button>
+    </div>
+    <label for="sAgent">User-Agent</label>
+    <input type="text" id="sAgent" autocomplete="off" spellcheck="false">
+    <div class="grid2">
+      <div>
+        <label for="sRes">Maximale Auflösung (Höhe)</label>
+        <input type="number" id="sRes" min="0" step="1" placeholder="leer = höchste">
+      </div>
+      <div>
+        <label for="sVideos">Videos parallel</label>
+        <input type="number" id="sVideos" min="1" max="8" step="1">
+      </div>
+      <div>
+        <label for="sSegments">Segmente pro Video</label>
+        <input type="number" id="sSegments" min="1" max="16" step="1">
+      </div>
+    </div>
+    <label for="sFolder">Download-Ordner</label>
+    <input type="text" id="sFolder" spellcheck="false">
+    <p id="settingsMsg" class="msg error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="cancelSettings">Abbrechen</button>
+      <button type="submit" class="btn primary" id="saveSettings">Speichern</button>
+    </div>
+  </form>
+</dialog>
+<script src="/app.js"></script>
+</body>
+</html>

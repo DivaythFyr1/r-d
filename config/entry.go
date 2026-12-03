@@ -21,6 +21,9 @@ func HybridService(conf *state.Config) {
 	// NEED to organize playlist by server
 	for i := range conf.Videos {
 		video := &conf.Videos[i]
+		if video.Playlist.IsNil() { // already complete or failed, reported before
+			continue
+		}
 		domainName, err := video.Playlist.PlaylistOrigin()
 		if err != nil {
 			conf.ErrCh <- err

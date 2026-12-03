@@ -23,7 +23,7 @@ var sharedTransport = &http.Transport{
 
 // Returns the raw data from the URL, the request is interrupted when the program is aborted
 func Request(url string, timeout int, header map[string]string, body []byte, Type string) (data []byte, statusCode int, err error) {
-	return RequestContext(abortCtx, url, timeout, header, body, Type)
+	return RequestContext(AbortContext(), url, timeout, header, body, Type)
 }
 
 // Same as Request, additionally the request is interrupted when ctx is cancelled
@@ -57,10 +57,19 @@ func RequestRetry(url string, retry int, retryState chan error,
 	successStatusCode []int, timeoutFailIncreaseInterval int, failSleepTime time.Duration,
 	timeout int, header map[string]string, body []byte, Type string) (data []byte, statusCode int, err error,
 ) {
+	return RequestRetryContext(AbortContext(), url, retry, retryState, successStatusCode,
+		timeoutFailIncreaseInterval, failSleepTime, timeout, header, body, Type)
+}
+
+// Same as RequestRetry, additionally stops as soon as ctx is cancelled
+func RequestRetryContext(ctx context.Context, url string, retry int, retryState chan error,
+	successStatusCode []int, timeoutFailIncreaseInterval int, failSleepTime time.Duration,
+	timeout int, header map[string]string, body []byte, Type string) (data []byte, statusCode int, err error,
+) {
 	retry_count := 0
 outerLoop:
 	for {
-		data, statusCode, err = Request(url, timeout, header, body, Type)
+		data, statusCode, err = RequestContext(ctx, url, timeout, header, body, Type)
 		if err == nil {
 			for _, successStatusCode := range successStatusCode {
 				if successStatusCode == statusCode {
@@ -73,7 +82,7 @@ outerLoop:
 			retryState <- err
 		}
 
-		if retry_count > retry {
+		if retry_count > retry || ctx.Err() != nil {
 			return
 		}
 		retry_count++

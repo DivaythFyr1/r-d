@@ -49,3 +49,19 @@ Where you specify the start, end and total length of the video
 	"Parallel Segment Downloads": "4"
 }
 ```
+
+### Graphical interface (browser)
+```
+./recu-macos-arm64 --gui
+```
+Starts a local web interface (only reachable from your own computer) and opens it in the browser. Options: `-config config.json` (same file format as the command line version, so both can be used with the same file), `-folder <download folder>`, `-port 8765` (`0` = any free port), `-no-open`. `Ctrl+C` in the terminal stops all downloads and saves where they stopped.
+
+- Paste links (one per line) or read all videos of a profile page, optionally start them right away
+- Every video can be started, stopped and continued on its own; "Alle starten" / "Alle stoppen" control all at once
+- **Videos parallel**: how many videos download at the same time (1 to 8), changes apply immediately, waiting videos start as soon as a slot is free
+- **Segmente pro Video**: how many parts of one video are fetched at the same time (applies to videos started afterwards)
+- Progress, speed, remaining time, segments, size and a log for every video
+- Cookie, User-Agent, maximum resolution and download folder are set in "Einstellungen"
+
+The address printed in the terminal contains a random access token, other web pages can not control the program without it.
+On macOS the downloaded binary may need `chmod +x recu-macos-arm64` and `xattr -d com.apple.quarantine recu-macos-arm64` once.

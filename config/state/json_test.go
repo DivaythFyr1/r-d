@@ -30,15 +30,15 @@ func TestSaveJsonWritesFile(t *testing.T) {
 }
 
 func TestParseParallel(t *testing.T) {
-	cases := map[string]int{"": defaultParallel, "abc": defaultParallel, "0": defaultParallel, "-3": defaultParallel,
-		"1": 1, " 6 ": 6, "16": 16, "999": maxParallel}
+	cases := map[string]int{"": DefaultParallel, "abc": DefaultParallel, "0": DefaultParallel, "-3": DefaultParallel,
+		"1": 1, " 6 ": 6, "16": 16, "999": MaxParallel}
 	for in, want := range cases {
-		js := Json{Options: map[string]string{optionParallel: in}}
+		js := Json{Options: map[string]string{OptionParallel: in}}
 		if got := js.parseParallel(); got != want {
 			t.Errorf("%q: got %d, want %d", in, got, want)
 		}
 	}
-	if got := (Json{}).parseParallel(); got != defaultParallel {
+	if got := (Json{}).parseParallel(); got != DefaultParallel {
 		t.Errorf("missing option: got %d", got)
 	}
 }

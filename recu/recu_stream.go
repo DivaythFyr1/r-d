@@ -22,10 +22,12 @@ type segmentResult struct {
 // always written to the file in playlist order.
 func Mux(video *state.Video, conf *state.Config) (err error) {
 	video.State.Stage = state.DOWNLOAD
+	video.State.Error, video.State.ErrKind = "", ""
 	var file *os.File
 	avgdur := avgBuffer.New(25)
 	avgsize := avgBuffer.New(25)
-	if tools.Aborted() {
+	parent := video.Context()
+	if parent.Err() != nil {
 		return fmt.Errorf("aborting")
 	}
 	if video.Section[0] > 100 || video.Section[1] <= video.Section[0] {
@@ -69,6 +71,7 @@ func Mux(video *state.Video, conf *state.Config) (err error) {
 	if startOffset >= endIndex { // nothing left to download
 		video.State.Stage = state.COMPLETE
 		video.State.Complete = true
+		conf.Notify(video)
 		return nil
 	}
 	segments := video.Playlist.List[startOffset:endIndex]
@@ -77,12 +80,14 @@ func Mux(video *state.Video, conf *state.Config) (err error) {
 	if workers < 1 {
 		workers = 1
 	}
+	video.State.SegmentsDone, video.State.SegmentsTotal, video.State.Bytes = 0, total, 0
+	conf.Notify(video)
 
 	// Segments are fetched by up to `workers` goroutines. The producer hands out
 	// one result channel per segment in playlist order, so the loop below can
 	// write them in order, and the buffered `pending` channel limits how far the
 	// downloads may run ahead of the file (and therefore the memory used).
-	ctx, cancel := context.WithCancel(tools.AbortContext())
+	ctx, cancel := context.WithCancel(parent)
 	pending := make(chan chan segmentResult, workers*2)
 	producerDone := make(chan struct{})
 	go func() {
@@ -124,7 +129,7 @@ func Mux(video *state.Video, conf *state.Config) (err error) {
 	for res := range pending {
 		video.Offset = i + startOffset
 		result := <-res
-		if tools.Aborted() {
+		if parent.Err() != nil {
 			return fmt.Errorf("aborting")
 		}
 		if result.err != nil {
@@ -134,6 +139,7 @@ func Mux(video *state.Video, conf *state.Config) (err error) {
 		if err != nil {
 			return fmt.Errorf("can not write file: %v", err)
 		}
+		video.Offset = startOffset + i + 1 // next segment to write, what a resume starts at
 		// Calculate User Interface Timings, the time between two written
 		// segments is what matters with parallel downloads
 		now := time.Now()
@@ -145,6 +151,9 @@ func Mux(video *state.Video, conf *state.Config) (err error) {
 		video.State.DownloadSpeed = avgsize.Average() / (getavgdur * 60)
 		video.State.Eta = getavgdur * float32(total-i-1)
 		video.State.ProgressPercent = float32(i+1) / float32(total) * 100
+		video.State.SegmentsDone = i + 1
+		video.State.Bytes += int64(len(result.data))
+		conf.Notify(video)
 		conf.MsgCh <- fmt.Sprintf("\n\033[A\033[2KDownloading: %s\tRemaining: %s\t%s",
 			tools.ANSIColor(fmt.Sprintf("%.1f%%", video.State.ProgressPercent), 33),
 			tools.FormatMinutes(video.State.Eta),
@@ -154,6 +163,7 @@ func Mux(video *state.Video, conf *state.Config) (err error) {
 	}
 	video.State.Stage = state.COMPLETE
 	video.State.Complete = true
+	conf.Notify(video)
 	return nil
 }
 

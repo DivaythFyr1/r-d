@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
+	"flag"
 	"fmt"
 	"os"
 	"os/signal"
 	"recurbate/config"
 	"recurbate/config/state"
+	"recurbate/gui"
 	"recurbate/maintenance"
 	"recurbate/tools"
 	"strings"
@@ -33,7 +36,10 @@ Usage: `
 if "playlist" is used, only the .m3u8 playlist file will be
 	downloaded, if you wanted to download with external tool
 if "series" is used, the program will download all the videos
-	in series`
+	in series
+
+Graphical interface in the browser (see README):
+	` + path + ` --gui [-config config.json] [-folder <download folder>] [-port 8765] [-no-open]`
 	return string1 + path + string2
 }
 func init() {
@@ -54,6 +60,10 @@ func main() {
 	maintenance.CheckUpdate(tag)
 	if tools.Argparser(1) == "--help" {
 		fmt.Println(readme())
+		return
+	}
+	if tools.Argparser(1) == "--gui" {
+		runGui()
 		return
 	}
 	json_location := "config.json"
@@ -107,4 +117,21 @@ func main() {
 		fmt.Fprintln(os.Stderr, msg)
 	}
 	wg.Wait()
+}
+
+// starts the web interface, runs until Ctrl+C
+func runGui() {
+	fs := flag.NewFlagSet("--gui", flag.ExitOnError)
+	configPath := fs.String("config", "config.json", "config file, the same format the command line version uses")
+	folder := fs.String("folder", "", "download folder (default: the folder saved in the config, else the current folder)")
+	port := fs.Int("port", 8765, "port on 127.0.0.1, 0 picks a free one")
+	noOpen := fs.Bool("no-open", false, "do not open the browser")
+	fs.Parse(os.Args[2:])
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	err := gui.Run(ctx, gui.Options{ConfigPath: *configPath, Folder: *folder, Port: *port, OpenBrowser: !*noOpen})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gui:", err)
+		os.Exit(1)
+	}
 }

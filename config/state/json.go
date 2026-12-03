@@ -30,10 +30,15 @@ func defaultJson() Json {
 	}
 	jsonTemplet.Urls = []any{""}
 	jsonTemplet.Options = map[string]string{
-		"Maximum Resolution (Height)": "",
-		optionParallel:                strconv.Itoa(defaultParallel),
+		OptionMaxRes:   "",
+		OptionParallel: strconv.Itoa(DefaultParallel),
 	}
 	return jsonTemplet
+}
+
+// DefaultJson returns the template of a new config
+func DefaultJson() Json {
+	return defaultJson()
 }
 
 // Saves Json
@@ -47,7 +52,11 @@ func (self *Json) SaveJson(wd string, jsonFilename string, disableMutex bool) (e
 	if err != nil {
 		return fmt.Errorf("error: Parsing Json: %w", err)
 	}
-	err = os.WriteFile(filepath.Join(wd, jsonFilename), jsonData, 0666)
+	path := jsonFilename
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(wd, path)
+	}
+	err = os.WriteFile(path, jsonData, 0666)
 	if err != nil {
 		err = fmt.Errorf("error: Saving Json: %w", err)
 		return
@@ -60,27 +69,36 @@ func (self *Json) isEmptyJson() bool {
 
 }
 
+// keys of Json.Options
 const (
-	optionParallel  = "Parallel Segment Downloads"
-	defaultParallel = 4
-	maxParallel     = 16
+	OptionMaxRes = "Maximum Resolution (Height)"
+	// OptionParallel is the number of segments of one video downloaded at the same time
+	OptionParallel  = "Parallel Segment Downloads"
+	DefaultParallel = 4
+	MaxParallel     = 16
 )
 
 // parse the number of segments downloaded at the same time, 1 downloads sequentially
 func (self Json) parseParallel() int {
-	i, err := strconv.Atoi(strings.TrimSpace(self.Options[optionParallel]))
+	i, err := strconv.Atoi(strings.TrimSpace(self.Options[OptionParallel]))
 	if err != nil || i < 1 {
-		return defaultParallel
+		return DefaultParallel
 	}
-	if i > maxParallel {
-		return maxParallel
+	if i > MaxParallel {
+		return MaxParallel
 	}
 	return i
 }
 
+// ParallelSegments is the number of segments downloaded at the same time per video
+func (self Json) ParallelSegments() int { return self.parseParallel() }
+
+// MaxResolution is the maximum video height to download
+func (self Json) MaxResolution() int { return self.parseMaxRes() }
+
 // parse maximum resolution from json to an integer
 func (self Json) parseMaxRes() int {
-	maxResString := self.Options["Maximum Resolution (Height)"]
+	maxResString := self.Options[OptionMaxRes]
 	i, err := strconv.Atoi(maxResString)
 	if err != nil {
 		i = 6969
@@ -88,9 +106,8 @@ func (self Json) parseMaxRes() int {
 	return i
 }
 
-// Parse Urls from HTML    // CLI ONLY
-func (self Json) ParseHtml(url string, wd string, jsonFilename string) (err error) {
-	fmt.Println("Downloading HTML")
+// CollectLinks downloads the page at url (a profile page) and returns the video links found on it
+func (self Json) CollectLinks(url string) (links []string, err error) {
 	resp, code, err := tools.Request(url, 10, tools.FormatedHeader(self.Header, "", tools.HTML_HEADER, nil), nil, "GET")
 	if code != 200 || err != nil {
 		if err == nil {
@@ -98,18 +115,34 @@ func (self Json) ParseHtml(url string, wd string, jsonFilename string) (err erro
 		}
 		return
 	}
-	fmt.Println("Searching for Links")
 	urlSplit := strings.Split(url, "/")
+	if len(urlSplit) < 5 {
+		return nil, fmt.Errorf("not a profile url: %s", url)
+	}
 	name := urlSplit[4]
 	prefix := strings.Join(urlSplit[:3], "/")
-	urls := self.Urls
 	lines := strings.Split(string(resp), "\n")
 	for _, v := range lines {
 		code, err := tools.SearchString(v, fmt.Sprintf(`href="/%s/video/`, name), `/play"`)
 		if err != nil {
 			continue
 		}
-		urls = append(urls, fmt.Sprintf("%s/%s/video/%s/play", prefix, name, code))
+		links = append(links, fmt.Sprintf("%s/%s/video/%s/play", prefix, name, code))
+	}
+	return links, nil
+}
+
+// Parse Urls from HTML    // CLI ONLY
+func (self Json) ParseHtml(url string, wd string, jsonFilename string) (err error) {
+	fmt.Println("Downloading HTML")
+	links, err := self.CollectLinks(url)
+	if err != nil {
+		return
+	}
+	fmt.Println("Searching for Links")
+	urls := self.Urls
+	for _, link := range links {
+		urls = append(urls, link)
 	}
 	self.Urls = urls
 	err = self.SaveJson(wd, jsonFilename, true)

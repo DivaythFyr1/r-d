@@ -1,6 +1,7 @@
 package recu
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"recurbate/config/state"
@@ -86,14 +87,14 @@ func regexRequestIdMatch(text string) (string, error) {
 	return "", fmt.Errorf("requestId match not found")
 }
 
-func parseDownloadLoop(status chan string, url string, retry int, timeout int, header map[string]string) (data []byte, err error) {
+func parseDownloadLoop(ctx context.Context, status chan string, url string, retry int, timeout int, header map[string]string) (data []byte, err error) {
 	retryCh := make(chan error)
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		defer close(retryCh)
-		data, _, err = tools.RequestRetry(url, retry, retryCh, []int{200}, 30, time.Millisecond*200, timeout, header, nil, "GET")
+		data, _, err = tools.RequestRetryContext(ctx, url, retry, retryCh, []int{200}, 30, time.Millisecond*200, timeout, header, nil, "GET")
 	}()
 	for range retryCh {
 		status <- "Failed Retrying...\n"
@@ -104,10 +105,12 @@ func parseDownloadLoop(status chan string, url string, retry int, timeout int, h
 
 // Takes recurbate video URL and returns playlist raw data and returns file name {ts-urls, filename, "done", error}
 func Parse(video *state.Video, conf *state.Config) (errT errorType, err error) {
+	ctx := video.Context()
 	// getting webpage
 	video.State.Stage = state.HTML
+	conf.Notify(video)
 	conf.MsgCh <- "\rDownloading HTML: "
-	htmldata, err := parseDownloadLoop(conf.MsgCh, video.Url, 3, 10, tools.FormatedHeader(video.Header, "", tools.HTML_HEADER, nil))
+	htmldata, err := parseDownloadLoop(ctx, conf.MsgCh, video.Url, 3, 10, tools.FormatedHeader(video.Header, "", tools.HTML_HEADER, nil))
 	if err != nil {
 		errT = CLOUDFLARE
 		return
@@ -136,8 +139,9 @@ func Parse(video *state.Video, conf *state.Config) (errT errorType, err error) {
 	apiUrl := strings.Join(strings.Split(video.Url, "/")[:3], "/") + "/api/video/" + id + "?parent-request=" + requestId
 	// request api
 	video.State.Stage = state.PLAYLISTURL
+	conf.Notify(video)
 	conf.MsgCh <- "\rGetting Link to Playlist: "
-	apijsonraw, err := parseDownloadLoop(conf.MsgCh, apiUrl, 3, 10, tools.FormatedHeader(video.Header, video.Url, tools.API_PLAYLIST_HEADER, &token))
+	apijsonraw, err := parseDownloadLoop(ctx, conf.MsgCh, apiUrl, 3, 10, tools.FormatedHeader(video.Header, video.Url, tools.API_PLAYLIST_HEADER, &token))
 	if err != nil {
 		errT = OTHER
 		return
@@ -177,9 +181,10 @@ func Parse(video *state.Video, conf *state.Config) (errT errorType, err error) {
 	}
 	playlistUrl = strings.ReplaceAll(playlistUrl, "amp;", "")
 	video.State.Stage = state.PLAYLIST
+	conf.Notify(video)
 	conf.MsgCh <- "\rDownloading Playlists: "
 	// get m3u8 playlist
-	playlistData, err := parseDownloadLoop(conf.MsgCh, playlistUrl, 3, 10, tools.FormatedHeader(video.Header, "", tools.PLAYLIST_HEADER, &token))
+	playlistData, err := parseDownloadLoop(ctx, conf.MsgCh, playlistUrl, 3, 10, tools.FormatedHeader(video.Header, "", tools.PLAYLIST_HEADER, &token))
 	if err != nil {
 		errT = OTHER
 		return
@@ -187,7 +192,7 @@ func Parse(video *state.Video, conf *state.Config) (errT errorType, err error) {
 	// determine url prefix for playlist entries
 	prefix := playlistUrl[:strings.LastIndex(playlistUrl, "/")+1]
 	// if playlist contains resolution selection
-	playlistData, err = get_resolution_playlist(conf.MsgCh, playlistData, prefix, video.Header, video.MaxRes)
+	playlistData, err = get_resolution_playlist(ctx, conf.MsgCh, playlistData, prefix, video.Header, video.MaxRes)
 	if err != nil {
 		errT = OTHER
 		return
@@ -208,11 +213,12 @@ func Parse(video *state.Video, conf *state.Config) (errT errorType, err error) {
 		errT = OTHER
 	}
 	conf.MsgCh <- "Complete\n"
+	conf.Notify(video)
 	return
 }
 
 // If playlist contains list of resolutions, return the maximum Resolution playlist
-func get_resolution_playlist(statusCh chan string, playlistData []byte, prefix string, header map[string]string, maxRes int) ([]byte, error) {
+func get_resolution_playlist(ctx context.Context, statusCh chan string, playlistData []byte, prefix string, header map[string]string, maxRes int) ([]byte, error) {
 	playlistRef := string(playlistData)
 	if strings.Contains(playlistRef, "EXT-X-STREAM-INF") {
 		playlists, err := resolution.New(playlistRef, prefix)
@@ -220,7 +226,7 @@ func get_resolution_playlist(statusCh chan string, playlistData []byte, prefix s
 			return nil, err
 		}
 		playlistUrl := playlists.Max(maxRes)
-		playlistData, err = parseDownloadLoop(statusCh, playlistUrl, 3, 10, tools.FormatedHeader(header, "", tools.PLAYLIST_HEADER, nil))
+		playlistData, err = parseDownloadLoop(ctx, statusCh, playlistUrl, 3, 10, tools.FormatedHeader(header, "", tools.PLAYLIST_HEADER, nil))
 		if err != nil {
 			return nil, err
 		}
