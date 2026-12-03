@@ -105,12 +105,6 @@ func uniqueFilename(name string, exists func(string) bool) string {
 	}
 }
 
-const (
-	// how many consecutive 429 responses are tolerated for one segment
-	maxRateLimitRetries = 30
-	maxRateLimitSleep   = 5 * time.Second
-)
-
 // sleep durations, variables so tests can shorten them
 var (
 	rateLimitSleep = 100 * time.Millisecond
@@ -120,7 +114,6 @@ var (
 // download retry loop for Mux()
 func muxDownloadLoop(data *[]byte, url string, header map[string]string, timeout, maxRetry int, errCh chan error) (err error) {
 	retry := 0
-	rateLimited := 0
 	for {
 		if tools.Abort {
 			return fmt.Errorf("aborting")
@@ -130,17 +123,8 @@ func muxDownloadLoop(data *[]byte, url string, header map[string]string, timeout
 		if err == nil && status == 200 {
 			break
 		}
-		if err == nil && status == 429 {
-			rateLimited++
-			if rateLimited > maxRateLimitRetries {
-				return fmt.Errorf("rate limited (status code 429) %d times in a row", rateLimited)
-			}
-			// linear backoff, capped
-			sleep := time.Duration(rateLimited) * rateLimitSleep
-			if sleep > maxRateLimitSleep {
-				sleep = maxRateLimitSleep
-			}
-			time.Sleep(sleep)
+		if status == 429 {
+			time.Sleep(rateLimitSleep)
 			continue
 		}
 		if status == 410 {

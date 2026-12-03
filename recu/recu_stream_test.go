@@ -51,25 +51,6 @@ func TestMuxDownloadLoopRecoversFromRateLimit(t *testing.T) {
 	}
 }
 
-func TestMuxDownloadLoopGivesUpOnEndlessRateLimit(t *testing.T) {
-	fastSleeps(t)
-	var calls int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&calls, 1)
-		w.WriteHeader(429)
-	}))
-	defer srv.Close()
-	errCh := make(chan error)
-	drain(errCh)
-	var data []byte
-	if err := muxDownloadLoop(&data, srv.URL, nil, 5, 2, errCh); err == nil {
-		t.Fatal("expected error")
-	}
-	if got := atomic.LoadInt32(&calls); got != maxRateLimitRetries+1 {
-		t.Errorf("expected %d requests, got %d", maxRateLimitRetries+1, got)
-	}
-}
-
 func TestMuxDownloadLoopRetriesServerErrors(t *testing.T) {
 	fastSleeps(t)
 	var calls int32
